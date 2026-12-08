@@ -12,6 +12,18 @@ export const MAIN_WINDOW_HIDDEN_EVENT = "main-window-hidden";
 // so the re-request there is just a harmless brief restart.)
 export const MAIN_CAMERA_STOPPED_EVENT = "main-camera-stopped";
 
+// While the main window has the camera, the overlay's own track is muted on
+// macOS (see above), so its detection is frozen. The main window streams its
+// live posture result instead, every detection tick, and the overlay drives
+// the turtle from that until the stream goes quiet.
+export const MAIN_POSTURE_EVENT = "main-posture-state";
+export const MAIN_POSTURE_STALE_MS = 1500;
+
+export interface MainPosturePayload {
+  smoothedState: "GOOD" | "WARNING" | "BAD" | null;
+  badDurationMs: number;
+}
+
 export type OverlayStage = "idle" | "peek" | "full";
 export type OverlayMood = "bad" | "happy";
 

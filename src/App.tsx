@@ -11,7 +11,13 @@ import { PostureStatus } from "./components/PostureStatus";
 import { OverlayEngineStatus } from "./components/OverlayEngineStatus";
 import { loadBaseline, saveBaseline, type PostureBaseline } from "./lib/postureBaseline";
 import { SENSITIVITY_PRESETS, type Sensitivity } from "./lib/postureScore";
-import { BASELINE_UPDATED_EVENT, MAIN_CAMERA_STOPPED_EVENT, MAIN_WINDOW_HIDDEN_EVENT } from "./lib/overlayEvents";
+import {
+  BASELINE_UPDATED_EVENT,
+  MAIN_CAMERA_STOPPED_EVENT,
+  MAIN_POSTURE_EVENT,
+  MAIN_WINDOW_HIDDEN_EVENT,
+  type MainPosturePayload,
+} from "./lib/overlayEvents";
 import { isTauriRuntime } from "./lib/tauriRuntime";
 import "./App.css";
 
@@ -59,6 +65,17 @@ function App() {
   const sensitivity = SENSITIVITY_PRESETS[sensitivityKey];
 
   const postureState = usePostureState(metrics, baseline, sensitivity, alertAfterMs);
+
+  // postureState is a fresh object on every detection tick (~8/s), which
+  // doubles as the heartbeat the overlay uses to know this stream is live.
+  useEffect(() => {
+    if (!detectionActive || !isTauriRuntime()) return;
+    const payload: MainPosturePayload = {
+      smoothedState: postureState.smoothedState,
+      badDurationMs: postureState.badDurationMs,
+    };
+    void emit(MAIN_POSTURE_EVENT, payload);
+  }, [postureState, detectionActive]);
 
   const handleCalibrationComplete = useCallback((next: PostureBaseline) => {
     setBaseline(next);

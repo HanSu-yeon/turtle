@@ -7,6 +7,14 @@ use tauri::{
 const MAIN_WINDOW: &str = "main";
 const OVERLAY_WINDOW: &str = "overlay";
 
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -26,12 +34,7 @@ pub fn run() {
                 .menu(&menu)
                 .show_menu_on_left_click(true)
                 .on_menu_event(move |app, event| match event.id().as_ref() {
-                    "show" => {
-                        if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-                            let _ = window.show();
-                            let _ = window.set_focus();
-                        }
-                    }
+                    "show" => show_main_window(app),
                     "quit" => app.exit(0),
                     "toggle_detection" => {
                         let enabled = detection_toggle.is_checked().unwrap_or(true);
@@ -79,6 +82,18 @@ pub fn run() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, _event| {
+            // Clicking the Dock icon (or launching the app again) brings the
+            // main window back after it was closed. The tray icon alone isn't
+            // enough: on notched MacBooks with a crowded menu bar it can end up
+            // hidden behind the notch, leaving no way to reopen the window.
+            #[cfg(target_os = "macos")]
+            {
+                if let tauri::RunEvent::Reopen { .. } = _event {
+                    show_main_window(_app);
+                }
+            }
+        });
 }

@@ -13,6 +13,9 @@ import { SENSITIVITY_PRESETS } from "./lib/postureScore";
 import {
   BASELINE_UPDATED_EVENT,
   MAIN_CAMERA_STOPPED_EVENT,
+  MAIN_POSTURE_EVENT,
+  MAIN_POSTURE_STALE_MS,
+  type MainPosturePayload,
   PEEK_MS,
   FULL_MS,
   HAPPY_HOLD_MS,
@@ -78,16 +81,6 @@ function OverlayApp() {
 
   // On macOS our track was muted the moment the main window turned its camera
   // on; re-request the camera once the main window lets go of it.
-  useEffect(() => {
-    const unlisten = listen(MAIN_CAMERA_STOPPED_EVENT, () => {
-      stop();
-      void start();
-    });
-    return () => {
-      unlisten.then((fn) => fn()).catch(() => {});
-    };
-  }, [start, stop]);
-
   const [baseline, setBaseline] = useState<PostureBaseline | null>(() => loadBaseline());
   useEffect(() => {
     const unlisten = listen<PostureBaseline>(BASELINE_UPDATED_EVENT, (event) => {
@@ -99,7 +92,56 @@ function OverlayApp() {
   }, []);
 
   const { status: modelStatus, metrics } = usePostureDetection(videoRef, detectionActive);
-  const postureState = usePostureState(metrics, baseline, SENSITIVITY_PRESETS.normal, FULL_MS);
+  const ownPostureState = usePostureState(metrics, baseline, SENSITIVITY_PRESETS.normal, FULL_MS);
+
+  // Live posture from the main window while it holds the camera; null once
+  // that stream goes quiet (camera off / window closed).
+  const [mainPosture, setMainPosture] = useState<MainPosturePayload | null>(null);
+  useEffect(() => {
+    const unlisten = listen<MainPosturePayload>(MAIN_POSTURE_EVENT, (event) => setMainPosture(event.payload));
+    return () => {
+      unlisten.then((fn) => fn()).catch(() => {});
+    };
+  }, []);
+  useEffect(() => {
+    if (mainPosture === null) return;
+    const t = window.setTimeout(() => setMainPosture(null), MAIN_POSTURE_STALE_MS);
+    return () => window.clearTimeout(t);
+  }, [mainPosture]);
+
+  // While the main window is feeding us its posture, our own camera and
+  // detection loop would only duplicate that work (on macOS they'd just keep
+  // re-analysing a frozen, muted frame), so release the camera — which also
+  // pauses detection, since detectionActive requires a live stream. When the
+  // main feed stops, re-request the camera: a fresh getUserMedia is also what
+  // un-mutes us on macOS.
+  const mainActive = mainPosture !== null;
+  const mainActiveRef = useRef(mainActive);
+  useEffect(() => {
+    if (mainActiveRef.current === mainActive) return;
+    mainActiveRef.current = mainActive;
+    stop();
+    if (!mainActive) void start();
+  }, [mainActive, start, stop]);
+
+  useEffect(() => {
+    const unlisten = listen(MAIN_CAMERA_STOPPED_EVENT, () => {
+      if (mainActiveRef.current) {
+        // The effect above restarts the camera once this flips to inactive.
+        setMainPosture(null);
+      } else {
+        // The main window had the camera without feeding us (e.g. tray
+        // detection toggled off), so our track may still be muted on macOS.
+        stop();
+        void start();
+      }
+    });
+    return () => {
+      unlisten.then((fn) => fn()).catch(() => {});
+    };
+  }, [start, stop]);
+
+  const postureState = mainPosture ?? ownPostureState;
 
   const [display, setDisplay] = useState<{ stage: OverlayStage; mood: OverlayMood }>({
     stage: "idle",
