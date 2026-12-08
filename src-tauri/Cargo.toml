@@ -1,6 +1,6 @@
 [package]
 name = "turtle"
-version = "0.1.3"
+version = "0.1.4"
 description = "Turtle - a posture-watching desktop pet"
 authors = ["you"]
 edition = "2021"

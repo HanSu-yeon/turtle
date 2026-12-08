@@ -12,6 +12,7 @@ import { loadBaseline, type PostureBaseline } from "./lib/postureBaseline";
 import { SENSITIVITY_PRESETS } from "./lib/postureScore";
 import {
   BASELINE_UPDATED_EVENT,
+  MAIN_CAMERA_STOPPED_EVENT,
   PEEK_MS,
   FULL_MS,
   HAPPY_HOLD_MS,
@@ -63,7 +64,7 @@ function OverlayApp() {
   }, []);
 
   const videoRef = useRef<HTMLVideoElement>(null);
-  const { status: cameraStatus, start } = useCamera(videoRef);
+  const { status: cameraStatus, start, stop } = useCamera(videoRef);
   const isStreaming = cameraStatus === "streaming";
   const trayDetectionEnabled = useTrayDetectionToggle();
   const detectionActive = isStreaming && trayDetectionEnabled;
@@ -74,6 +75,18 @@ function OverlayApp() {
     // shouldn't re-prompt), so just start as soon as the window exists.
     start();
   }, [start]);
+
+  // On macOS our track was muted the moment the main window turned its camera
+  // on; re-request the camera once the main window lets go of it.
+  useEffect(() => {
+    const unlisten = listen(MAIN_CAMERA_STOPPED_EVENT, () => {
+      stop();
+      void start();
+    });
+    return () => {
+      unlisten.then((fn) => fn()).catch(() => {});
+    };
+  }, [start, stop]);
 
   const [baseline, setBaseline] = useState<PostureBaseline | null>(() => loadBaseline());
   useEffect(() => {

@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from "react";
-import { emit } from "@tauri-apps/api/event";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { emit, listen } from "@tauri-apps/api/event";
 import { useCamera } from "./hooks/useCamera";
 import { usePostureDetection } from "./hooks/usePostureDetection";
 import { usePostureState } from "./hooks/usePostureState";
@@ -11,7 +11,7 @@ import { PostureStatus } from "./components/PostureStatus";
 import { OverlayEngineStatus } from "./components/OverlayEngineStatus";
 import { loadBaseline, saveBaseline, type PostureBaseline } from "./lib/postureBaseline";
 import { SENSITIVITY_PRESETS, type Sensitivity } from "./lib/postureScore";
-import { BASELINE_UPDATED_EVENT } from "./lib/overlayEvents";
+import { BASELINE_UPDATED_EVENT, MAIN_CAMERA_STOPPED_EVENT, MAIN_WINDOW_HIDDEN_EVENT } from "./lib/overlayEvents";
 import { isTauriRuntime } from "./lib/tauriRuntime";
 import "./App.css";
 
@@ -22,6 +22,27 @@ function App() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const { status: cameraStatus, error: cameraError, start, stop } = useCamera(videoRef);
   const isStreaming = cameraStatus === "streaming";
+
+  // Release this window's camera and hand it back to the overlay engine (see
+  // MAIN_CAMERA_STOPPED_EVENT for why the overlay has to re-request it).
+  const isStreamingRef = useRef(isStreaming);
+  isStreamingRef.current = isStreaming;
+  const stopCamera = useCallback(() => {
+    const wasStreaming = isStreamingRef.current;
+    stop();
+    if (wasStreaming && isTauriRuntime()) void emit(MAIN_CAMERA_STOPPED_EVENT);
+  }, [stop]);
+
+  // Closing the window only hides it, so without this its camera would keep
+  // running in the background and the overlay would never get the camera back.
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    const unlisten = listen(MAIN_WINDOW_HIDDEN_EVENT, () => stopCamera());
+    return () => {
+      unlisten.then((fn) => fn()).catch(() => {});
+    };
+  }, [stopCamera]);
+
   const trayDetectionEnabled = useTrayDetectionToggle();
   // The tray's "자세 감지" checkbox can pause inference (e.g. while the user
   // is in a video call) without stopping the camera stream itself.
@@ -72,7 +93,7 @@ function App() {
             {!isStreaming ? (
               <button onClick={start}>{cameraStatus === "requesting" ? "요청 중…" : "카메라 켜기"}</button>
             ) : (
-              <button onClick={stop}>카메라 끄기</button>
+              <button onClick={stopCamera}>카메라 끄기</button>
             )}
             {cameraStatus === "denied" && (
               <p className="camera-error">

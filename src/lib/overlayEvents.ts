@@ -1,5 +1,17 @@
 export const BASELINE_UPDATED_EVENT = "posture-baseline-updated";
 
+// Emitted by the Rust side when the main window's close button hides it.
+export const MAIN_WINDOW_HIDDEN_EVENT = "main-window-hidden";
+
+// Emitted by the main window after it releases its camera stream. On macOS,
+// WebKit mutes an earlier getUserMedia track when another page in the app
+// requests the camera, so once the main window starts its camera the
+// overlay's own track goes silent — and stays silent even after the main
+// window stops. The overlay re-requests the camera on this event to become
+// the active capturer again. (WebView2 on Windows allows concurrent capture,
+// so the re-request there is just a harmless brief restart.)
+export const MAIN_CAMERA_STOPPED_EVENT = "main-camera-stopped";
+
 export type OverlayStage = "idle" | "peek" | "full";
 export type OverlayMood = "bad" | "happy";
 

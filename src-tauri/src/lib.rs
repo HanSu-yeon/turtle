@@ -69,6 +69,11 @@ pub fn run() {
             // this is what lets the tray's "자세 감지" toggle mean anything.
             if window.label() == MAIN_WINDOW {
                 if let WindowEvent::CloseRequested { api, .. } = event {
+                    // Tell the main window it's going away so it releases its
+                    // camera — on macOS the overlay can't get frames while the
+                    // main window still holds it (see MAIN_CAMERA_STOPPED_EVENT
+                    // in src/lib/overlayEvents.ts).
+                    let _ = window.emit("main-window-hidden", ());
                     window.hide().ok();
                     api.prevent_close();
                 }
